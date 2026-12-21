@@ -1,0 +1,111 @@
+{
+  "config": {
+    "flow_title": "{name} ({host})",
+    "step": {
+      "user": {
+        "title": "Connect to MusicPower",
+        "description": "Enter the local address of your amplifier. A password is only requested if enabled in its Web UI.",
+        "data": {
+          "host": "IP address or .local hostname"
+        }
+      },
+      "confirm": {
+        "title": "Add MusicPower?",
+        "description": "The device at {host} allows local control without a password."
+      },
+      "reconfigure": {
+        "title": "Change address",
+        "data": {
+          "host": "IP address or .local hostname"
+        }
+      },
+      "password": {
+        "title": "Web authentication",
+        "description": "Enter the Web UI password for {host}. If it has been cleared, leave this blank and submit.",
+        "data": {
+          "password": "Web password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the amplifier. Check its address and Wi-Fi connection.",
+      "wrong_device": "Device ID or API mismatch. Check the address and use MusicPower firmware 0.1.63 or later.",
+      "invalid_auth": "Incorrect Web password.",
+      "invalid_host": "Use a private IPv4 address or a .local hostname, without http:// or a port."
+    },
+    "abort": {
+      "cannot_connect": "Cannot reach the amplifier. Check its address and Wi-Fi connection.",
+      "wrong_device": "Device ID or API mismatch. Check the address and use MusicPower firmware 0.1.63 or later.",
+      "already_configured": "Device already configured.",
+      "reauth_successful": "Web access updated.",
+      "reconfigure_successful": "Address updated."
+    }
+  },
+  "entity": {
+    "light": {
+      "oled": {
+        "name": "OLED display"
+      },
+      "led": {
+        "name": "Status light"
+      }
+    },
+    "button": {
+      "lights_auto": {
+        "name": "Restore automatic lighting"
+      }
+    },
+    "sensor": {
+      "input": {
+        "name": "Active input",
+        "state": {
+          "airplay": "AirPlay",
+          "usb": "USB DAC",
+          "bridge": "R-Music",
+          "none": "No input"
+        }
+      },
+      "volume": {
+        "name": "Volume step"
+      },
+      "limit": {
+        "name": "Volume limit"
+      },
+      "rate": {
+        "name": "Sample rate"
+      },
+      "led_mode": {
+        "name": "Indicator mode",
+        "state": {
+          "airplay": "AirPlay",
+          "usb": "USB DAC",
+          "bridge": "R-Music",
+          "idle": "Idle",
+          "muted": "Muted",
+          "standby": "Standby",
+          "warning": "Warning",
+          "fault": "Fault"
+        }
+      }
+    },
+    "binary_sensor": {
+      "night": {
+        "name": "Quiet hours"
+      },
+      "auto_standby": {
+        "name": "Automatic standby"
+      },
+      "manual_lights": {
+        "name": "Lighting override"
+      }
+    }
+  },
+  "exceptions": {
+    "auth": {
+      "message": "Update the Web password for this amplifier."
+    },
+    "command": {
+      "message": "Command failed. Check the amplifier connection and protection status."
+    }
+  }
+}

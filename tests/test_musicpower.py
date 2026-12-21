@@ -1,0 +1,269 @@
+"""Run real Home Assistant flows and services against a local mock amplifier."""
+
+import base64
+from ipaddress import ip_address
+from pathlib import Path
+
+import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from homeassistant import bootstrap, core, loader
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
+
+from custom_components.musicpower.api import Client, WrongDevice, local_host
+
+HOST = "192.168.20.45"
+MAC = "02:00:00:00:00:01"
+SECRET = "test-声:音"
+
+
+class Amp:
+    def __init__(self):
+        self.password = ""
+        self.auth = []
+        self.writes = []
+        self.state = {
+            "success": True,
+            "api": 1,
+            "id": MAC,
+            "name": "Desk",
+            "firmware": "0.1.63",
+            "mode": 0,
+            "input": 0,
+            "rate": 0,
+            "playing": False,
+            "standby": False,
+            "auto_standby": False,
+            "volume": 16,
+            "limit": 45,
+            "muted": False,
+            "night": False,
+            "led_brightness": 10,
+            "led_enabled": True,
+            "led_manual": False,
+            "led_mode": "idle",
+            "oled_manual": False,
+            "oled_brightness": 8,
+            "awake": True,
+        }
+
+    async def handle(self, request):
+        auth = request.headers.get("Authorization")
+        self.auth.append(auth)
+        if (
+            self.password
+            and auth
+            != "Basic "
+            + base64.b64encode(("musicpower:" + self.password).encode()).decode()
+        ):
+            return web.json_response(
+                {"success": False},
+                status=401,
+                headers={
+                    "WWW-Authenticate": 'Basic realm="MusicPower", charset="UTF-8"',
+                    "X-MusicPower-ID": self.state["id"],
+                },
+            )
+        if request.method == "GET":
+            return web.json_response(self.state)
+        body = await request.json()
+        self.writes.append(body)
+        assert body["id"] == self.state["id"]
+        k = body["action"]
+        if k == "volume":
+            self.state[k] = body["level"]
+        elif k == "source":
+            self.state["mode"] = body["mode"]
+        elif k in ("standby", "mute"):
+            self.state["muted" if k == "mute" else "standby"] = body["enabled"]
+        elif k in ("led", "oled"):
+            self.state[k + "_manual"] = True
+            self.state["awake" if k == "oled" else "led_enabled"] = body["enabled"]
+            if "brightness" in body:
+                self.state[k + "_brightness"] = body["brightness"]
+        elif k == "lights_auto":
+            self.state["led_manual"] = self.state["oled_manual"] = False
+        else:
+            raise AssertionError(k)
+        return web.json_response({"success": True})
+
+
+@pytest.fixture
+async def local_amp(monkeypatch):
+    amp = Amp()
+    app = web.Application()
+    app.router.add_get("/api/musicpower/home", amp.handle)
+    app.router.add_post("/api/musicpower/action", amp.handle)
+    async with TestServer(app) as server:
+        init = Client.__init__
+
+        def point_at_server(self, *args, **kwargs):
+            init(self, *args, **kwargs)
+            self.base = server.make_url("/")
+
+        monkeypatch.setattr(Client, "__init__", point_at_server)
+        yield amp
+
+
+@pytest.fixture
+async def hass(tmp_path):
+    (tmp_path / "custom_components").symlink_to(
+        Path(__file__).resolve().parents[1] / "custom_components",
+        target_is_directory=True,
+    )
+    instance = core.HomeAssistant(str(tmp_path))
+    loader.async_setup(instance)
+    instance.config.skip_pip = True
+    config = {
+        "http": {"server_host": ["127.0.0.1"], "server_port": 18774},
+        "homeassistant": {
+            "name": "Test",
+            "time_zone": "UTC",
+            "latitude": 0,
+            "longitude": 0,
+            "unit_system": "metric",
+            "elevation": 0,
+            "country": "US",
+        },
+    }
+    try:
+        assert await bootstrap.async_from_config_dict(config, instance)
+        await instance.async_start()
+        yield instance
+    finally:
+        await instance.async_stop(force=True)
+
+
+def discovered(host=HOST):
+    ip = ip_address(host)
+    return ZeroconfServiceInfo(
+        ip_address=ip,
+        ip_addresses=[ip],
+        port=80,
+        hostname="desk.local.",
+        type="_musicpower._tcp.local.",
+        name="Desk._musicpower._tcp.local.",
+        properties={"api": "1", "id": MAC},
+    )
+
+
+async def test_discovery_and_controls(hass, local_amp):
+    flow = hass.config_entries.flow
+    result = await flow.async_init(
+        "musicpower", context={"source": "zeroconf"}, data=discovered()
+    )
+    assert result["step_id"] == "confirm"
+    entry = (await flow.async_configure(result["flow_id"], {}))["result"]
+    await hass.async_block_till_done()
+    assert entry.state == ConfigEntryState.LOADED
+    assert "password" not in entry.data
+    assert not any(local_amp.auth) and not local_amp.writes
+    ents = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert len(ents) == 12 and len({e.device_id for e in ents}) == 1
+
+    async def call(key, service, **params):
+        eid = next(
+            e.entity_id
+            for e in ents
+            if e.translation_key == key and (key or e.domain == "media_player")
+        )
+        await hass.services.async_call(
+            eid.split(".")[0], service, {"entity_id": eid, **params}, blocking=True
+        )
+
+    await call(None, "volume_set", volume_level=1.0)
+    assert local_amp.state["volume"] == 45
+    await call(None, "volume_down")
+    assert local_amp.state["volume"] == 44
+    await call(None, "volume_mute", is_volume_muted=True)
+    assert entry.runtime_data.data["muted"]
+    await call(None, "select_source", source="USB DAC")
+    assert local_amp.state["mode"] == 2
+    await call("led", "turn_on", brightness=128)
+    assert local_amp.state["led_brightness"] == 50
+    await call("oled", "turn_off")
+    assert not local_amp.state["awake"]
+    await call("lights_auto", "press")
+    assert not local_amp.state["led_manual"] and not local_amp.state["oled_manual"]
+    await call(None, "turn_off")
+    assert local_amp.state["standby"]
+    await call(None, "turn_on")
+    assert not local_amp.state["standby"]
+    moved = await flow.async_init(
+        "musicpower", context={"source": "zeroconf"}, data=discovered("192.168.20.47")
+    )
+    assert (
+        moved["reason"] == "already_configured"
+        and entry.data["host"] == "192.168.20.47"
+    )
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_auth_reset_and_identity(hass, local_amp):
+    local_amp.password = SECRET
+    flow = hass.config_entries.flow
+    res = await flow.async_init(
+        "musicpower", context={"source": "user"}, data={"host": HOST}
+    )
+    assert res["step_id"] == "password"
+    r = await flow.async_configure(res["flow_id"], {"password": "incorrect"})
+    assert r["errors"]["base"] == "invalid_auth"
+    entry = (await flow.async_configure(res["flow_id"], {"password": SECRET}))["result"]
+    await hass.async_block_till_done()
+    assert entry.state == ConfigEntryState.LOADED and entry.data["password"] == SECRET
+    local_amp.state["id"] = "02:00:00:00:00:02"
+    local_amp.auth.clear()
+    with pytest.raises(WrongDevice):
+        await entry.runtime_data.client.write("mute", enabled=True)
+    assert local_amp.auth == [None] and not local_amp.writes
+    local_amp.state["id"] = MAC
+    local_amp.password = ""
+    await entry.runtime_data.async_refresh()
+    assert not any(local_amp.auth) and "password" not in entry.data
+    assert not entry.runtime_data.client.password
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "http://example.org",
+        "127.0.0.1",
+        "8.8.8.8",
+        "a.local/secret",
+        "foo@bar.local",
+        "0.0.0.0",
+    ],
+)
+def test_invalid_host(host):
+    with pytest.raises(ValueError):
+        local_host(host)
+
+
+async def test_protected_discovery_and_reauthentication(hass, local_amp):
+    local_amp.password = SECRET
+    flow = hass.config_entries.flow
+    res = await flow.async_init(
+        "musicpower", context={"source": "zeroconf"}, data=discovered()
+    )
+    assert res["step_id"] == "password"
+    entry = (await flow.async_configure(res["flow_id"], {"password": SECRET}))["result"]
+    await hass.async_block_till_done()
+    assert entry.state == ConfigEntryState.LOADED
+    await entry.runtime_data.command("volume", level=17)
+    assert local_amp.state["volume"] == 17
+    local_amp.password = "changed"
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    pending = [i for i in flow.async_progress() if i["context"]["source"] == "reauth"]
+    assert len(pending) == 1
+    result = await flow.async_configure(pending[0]["flow_id"], {"password": "changed"})
+    assert result["reason"] == "reauth_successful"
+    await hass.async_block_till_done()
+    assert (
+        entry.data["password"] == "changed" and entry.state == ConfigEntryState.LOADED
+    )
+    assert await hass.config_entries.async_unload(entry.entry_id)

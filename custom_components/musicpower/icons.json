@@ -1,0 +1,42 @@
+{
+  "entity": {
+    "light": {
+      "oled": {
+        "default": "mdi:monitor"
+      },
+      "led": {
+        "default": "mdi:led-on"
+      }
+    },
+    "button": {
+      "lights_auto": {
+        "default": "mdi:brightness-auto"
+      }
+    },
+    "binary_sensor": {
+      "night": {
+        "default": "mdi:weather-night"
+      },
+      "manual_lights": {
+        "default": "mdi:gesture-tap"
+      },
+      "auto_standby": {
+        "default": "mdi:power-sleep"
+      }
+    },
+    "sensor": {
+      "input": {
+        "default": "mdi:audio-input-stereo-minijack"
+      },
+      "limit": {
+        "default": "mdi:volume-high"
+      },
+      "volume": {
+        "default": "mdi:volume-medium"
+      },
+      "led_mode": {
+        "default": "mdi:led-outline"
+      }
+    }
+  }
+}

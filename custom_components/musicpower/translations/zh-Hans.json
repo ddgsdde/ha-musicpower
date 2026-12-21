@@ -1,0 +1,111 @@
+{
+  "config": {
+    "flow_title": "{name} ({host})",
+    "step": {
+      "user": {
+        "title": "连接 MusicPower",
+        "description": "输入功放的局域网地址。仅在 Web 管理页设置了密码时才需要验证。",
+        "data": {
+          "host": "IP 地址或 .local 主机名"
+        }
+      },
+      "confirm": {
+        "title": "添加 MusicPower？",
+        "description": "已发现 {host} 上的功放，当前无需密码即可连接。"
+      },
+      "reconfigure": {
+        "title": "更改地址",
+        "data": {
+          "host": "IP 地址或 .local 主机名"
+        }
+      },
+      "password": {
+        "title": "Web 管理验证",
+        "description": "请输入 {host} 的 Web 管理密码。如果已清除密码，可留空提交。",
+        "data": {
+          "password": "Web 管理密码"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接功放，请检查地址和 Wi-Fi 连接。",
+      "wrong_device": "设备身份或接口不匹配。请检查地址并使用 0.1.63 或更高版本固件。",
+      "invalid_auth": "Web 管理密码错误。",
+      "invalid_host": "请填写局域网 IPv4 地址或 .local 主机名，不要填写协议或端口。"
+    },
+    "abort": {
+      "cannot_connect": "无法连接功放，请检查地址和 Wi-Fi 连接。",
+      "wrong_device": "设备身份或接口不匹配。请检查地址并使用 0.1.63 或更高版本固件。",
+      "already_configured": "此设备已添加。",
+      "reauth_successful": "验证已更新。",
+      "reconfigure_successful": "地址已更新。"
+    }
+  },
+  "entity": {
+    "light": {
+      "oled": {
+        "name": "OLED 屏幕"
+      },
+      "led": {
+        "name": "状态指示灯"
+      }
+    },
+    "button": {
+      "lights_auto": {
+        "name": "恢复屏幕和指示灯自动控制"
+      }
+    },
+    "sensor": {
+      "input": {
+        "name": "当前输入",
+        "state": {
+          "airplay": "AirPlay",
+          "usb": "USB DAC",
+          "bridge": "R-Music",
+          "none": "无输入"
+        }
+      },
+      "volume": {
+        "name": "音量档位"
+      },
+      "limit": {
+        "name": "音量上限"
+      },
+      "rate": {
+        "name": "采样率"
+      },
+      "led_mode": {
+        "name": "指示灯状态",
+        "state": {
+          "airplay": "AirPlay",
+          "usb": "USB DAC",
+          "bridge": "R-Music",
+          "idle": "空闲",
+          "muted": "静音",
+          "standby": "待机",
+          "warning": "警告",
+          "fault": "故障"
+        }
+      }
+    },
+    "binary_sensor": {
+      "night": {
+        "name": "夜间时段"
+      },
+      "auto_standby": {
+        "name": "自动待机"
+      },
+      "manual_lights": {
+        "name": "屏幕或指示灯手动控制"
+      }
+    }
+  },
+  "exceptions": {
+    "auth": {
+      "message": "请重新验证功放的 Web 管理密码。"
+    },
+    "command": {
+      "message": "控制失败，请检查连接和功放保护状态。"
+    }
+  }
+}

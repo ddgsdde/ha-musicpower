@@ -1,0 +1,111 @@
+{
+  "config": {
+    "flow_title": "{name} ({host})",
+    "step": {
+      "user": {
+        "title": "連線至 MusicPower",
+        "description": "輸入擴大機的區域網路位址。僅在網頁設定密碼後才需驗證。",
+        "data": {
+          "host": "IP 位址或 .local 主機名稱"
+        }
+      },
+      "confirm": {
+        "title": "加入 MusicPower？",
+        "description": "已找到 {host} 上的擴大機，目前可免密碼連線。"
+      },
+      "reconfigure": {
+        "title": "變更位址",
+        "data": {
+          "host": "IP 位址或 .local 主機名稱"
+        }
+      },
+      "password": {
+        "title": "網頁管理驗證",
+        "description": "請輸入 {host} 的網頁管理密碼。已清除密碼時可留空送出。",
+        "data": {
+          "password": "網頁管理密碼"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "無法連線至擴大機，請檢查位址和 Wi-Fi 連線。",
+      "wrong_device": "裝置識別碼或介面不符。請檢查位址並使用 0.1.63 或更新版韌體。",
+      "invalid_auth": "網頁管理密碼錯誤。",
+      "invalid_host": "請填寫區域網路 IPv4 位址或 .local 主機名稱，省略通訊協定與連接埠。"
+    },
+    "abort": {
+      "cannot_connect": "無法連線至擴大機，請檢查位址和 Wi-Fi 連線。",
+      "wrong_device": "裝置識別碼或介面不符。請檢查位址並使用 0.1.63 或更新版韌體。",
+      "already_configured": "此裝置已加入。",
+      "reauth_successful": "驗證已更新。",
+      "reconfigure_successful": "位址已更新。"
+    }
+  },
+  "entity": {
+    "light": {
+      "oled": {
+        "name": "OLED 螢幕"
+      },
+      "led": {
+        "name": "狀態指示燈"
+      }
+    },
+    "button": {
+      "lights_auto": {
+        "name": "恢復螢幕與指示燈自動控制"
+      }
+    },
+    "sensor": {
+      "input": {
+        "name": "目前輸入",
+        "state": {
+          "airplay": "AirPlay",
+          "usb": "USB DAC",
+          "bridge": "R-Music",
+          "none": "無輸入"
+        }
+      },
+      "volume": {
+        "name": "音量檔位"
+      },
+      "limit": {
+        "name": "音量上限"
+      },
+      "rate": {
+        "name": "取樣率"
+      },
+      "led_mode": {
+        "name": "指示燈狀態",
+        "state": {
+          "airplay": "AirPlay",
+          "usb": "USB DAC",
+          "bridge": "R-Music",
+          "idle": "閒置",
+          "muted": "靜音",
+          "standby": "待機",
+          "warning": "警告",
+          "fault": "故障"
+        }
+      }
+    },
+    "binary_sensor": {
+      "night": {
+        "name": "夜間時段"
+      },
+      "auto_standby": {
+        "name": "自動待機"
+      },
+      "manual_lights": {
+        "name": "螢幕或指示燈手動控制"
+      }
+    }
+  },
+  "exceptions": {
+    "auth": {
+      "message": "請重新驗證擴大機的網頁管理密碼。"
+    },
+    "command": {
+      "message": "控制失敗，請檢查連線與保護狀態。"
+    }
+  }
+}
