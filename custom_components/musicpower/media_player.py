@@ -31,6 +31,22 @@ class MusicPowerPlayer(MusicPowerEntity, MediaPlayerEntity):
     )
 
     @property
+    def extra_state_attributes(self):
+        """Expose the same gain and selected input as the device's own UI."""
+        data = self.coordinator.data
+        return {
+            "musicpower": True,
+            "step_index": data["volume"],
+            "volume_limit": data["limit"],
+            "gain_db": data.get("volume_db"),
+            "volume_display": "db" if data.get("volume_display") == 1 else "step",
+            "active_input": MODES[data["input"]] if data["input"] else None,
+            "input_mode": self.source,
+            "sample_rate": data["rate"],
+            "auto_standby": data["auto_standby"],
+        }
+
+    @property
     def icon(self):
         """Keep a recognizable speaker even in views without brand artwork."""
         if self.state == MediaPlayerState.OFF:

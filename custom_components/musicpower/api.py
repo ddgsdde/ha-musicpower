@@ -159,6 +159,15 @@ class Client:
         ):
             if type(data.get(key)) is not bool:
                 raise WrongDevice
+        # Legacy firmware has neither field. Never infer gain from a percentage.
+        gain = data.get("volume_db")
+        if gain is not None and (
+            type(gain) not in (int, float) or not -103 <= gain <= 0
+        ):
+            raise WrongDevice
+        display = data.get("volume_display", 0)
+        if type(display) is not int or display not in (0, 1):
+            raise WrongDevice
         if "light_max_s" in data:
             for key, low, high in (
                 ("light_max_s", 1, 86400),

@@ -375,3 +375,72 @@ async def test_reject_unbounded_override_after_firmware_rollback(hass, local_amp
     with pytest.raises(Rejected):
         await client.write("oled", enabled=False, duration_s=60)
     assert not local_amp.writes
+
+
+async def test_card_state_and_gain(hass, local_amp):
+    """Old firmware works in step mode. New readings come directly from the amp."""
+    flow = hass.config_entries.flow
+    result = await flow.async_init(
+        "musicpower", context={"source": "zeroconf"}, data=discovered()
+    )
+    entry = (await flow.async_configure(result["flow_id"], {}))["result"]
+    await hass.async_block_till_done()
+    player = hass.states.async_entity_ids("media_player")[0]
+
+    def attrs():
+        return hass.states.get(player).attributes
+
+    assert attrs()["musicpower"] and attrs()["volume_display"] == "step"
+    assert attrs()["gain_db"] is None and attrs()["step_index"] == 16
+    assert attrs()["volume_limit"] == 45
+    local_amp.state.update(
+        volume=8, volume_db=-60.5, volume_display=1, playing=True, input=3, rate=96000
+    )
+    await entry.runtime_data.async_refresh()
+    assert attrs()["volume_display"] == "db" and attrs()["gain_db"] == -60.5
+    assert attrs()["active_input"] == "R-Music" and attrs()["input_mode"] == "Auto"
+    assert attrs()["sample_rate"] == 96000
+    local_amp.state.update(playing=False, volume=0, volume_db=None, standby=True)
+    await entry.runtime_data.async_refresh()
+    assert attrs()["step_index"] == 0 and attrs()["gain_db"] is None
+    assert hass.states.get(player).state == "off"
+    assert not local_amp.writes
+    for field, bad in (
+        ("volume_db", True),
+        ("volume_db", -104),
+        ("volume_db", 1),
+        ("volume_db", "0"),
+        ("volume_display", 2),
+    ):
+        local_amp.state.update(volume_db=None, volume_display=1)
+        local_amp.state[field] = bad
+        with pytest.raises(WrongDevice):
+            await entry.runtime_data.client.read()
+
+
+async def test_card_registration(hass):
+    """Exercise HA's module registry and the real static file route."""
+    import json
+
+    from homeassistant.components import frontend
+
+    from custom_components.musicpower import CARD_URL, CARD_VERSION, async_setup
+
+    hass.config.components.add("frontend")
+    registry = frontend.UrlManager(lambda *args: None, [])
+    hass.data[frontend.DATA_EXTRA_MODULE_URL] = registry
+    try:
+        assert await async_setup(hass, {})
+        url = f"{CARD_URL}?v={CARD_VERSION}"
+        assert url in registry.urls
+        folder = Path(__file__).resolve().parents[1] / "custom_components/musicpower"
+        assert (
+            json.loads((folder / "manifest.json").read_text())["version"]
+            == CARD_VERSION
+        )
+        session = async_get_clientsession(hass)
+        async with session.get("http://127.0.0.1:18774" + url) as res:
+            assert res.status == 200
+            assert await res.read() == (folder / "musicpower-card.js").read_bytes()
+    finally:
+        hass.config.components.remove("frontend")

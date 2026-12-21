@@ -3,11 +3,14 @@
 import asyncio
 import logging
 from datetime import timedelta
+from pathlib import Path
 
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo
 from homeassistant.helpers.update_coordinator import (
@@ -19,6 +22,9 @@ from homeassistant.helpers.update_coordinator import (
 from .api import CannotConnect, Client, InvalidAuth, Rejected, WrongDevice
 from .const import DOMAIN
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+CARD_URL = "/musicpower/musicpower-card.js"
+CARD_VERSION = "1.2.0"
 PLATFORMS = [
     Platform.MEDIA_PLAYER,
     Platform.LIGHT,
@@ -27,6 +33,19 @@ PLATFORMS = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
 ]
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Bundle the card for the picker. Leave dashboard storage untouched."""
+    if "frontend" in hass.config.components:
+        from homeassistant.components import frontend
+
+        path = Path(__file__).with_name("musicpower-card.js")
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(CARD_URL, str(path), False)]
+        )
+        frontend.add_extra_js_url(hass, f"{CARD_URL}?v={CARD_VERSION}")
+    return True
 
 
 class MusicPowerCoordinator(DataUpdateCoordinator[dict]):
