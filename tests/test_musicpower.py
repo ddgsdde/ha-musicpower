@@ -291,4 +291,4 @@ def test_brand_images(theme, scale, kind):
     if kind == "icon":
         assert width == height == 256 * factor
     else:
-        assert width > height and height == 120 * factor
+        assert width > height and height == 132 * factor
