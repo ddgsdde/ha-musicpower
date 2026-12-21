@@ -162,6 +162,12 @@ async def test_discovery_and_controls(hass, local_amp):
     assert not any(local_amp.auth) and not local_amp.writes
     ents = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert len(ents) == 12 and len({e.device_id for e in ents}) == 1
+    player_id = next(e.entity_id for e in ents if e.domain == "media_player")
+    assert hass.states.get(player_id).attributes["icon"] == "mdi:speaker"
+    local_amp.state["playing"] = True
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(player_id).attributes["icon"] == "mdi:speaker-play"
+    local_amp.state["playing"] = False
 
     async def call(key, service, **params):
         eid = next(
@@ -179,6 +185,7 @@ async def test_discovery_and_controls(hass, local_amp):
     assert local_amp.state["volume"] == 44
     await call(None, "volume_mute", is_volume_muted=True)
     assert entry.runtime_data.data["muted"]
+    assert hass.states.get(player_id).attributes["icon"] == "mdi:volume-off"
     await call(None, "select_source", source="USB DAC")
     assert local_amp.state["mode"] == 2
     await call("led", "turn_on", brightness=128)
@@ -189,6 +196,7 @@ async def test_discovery_and_controls(hass, local_amp):
     assert not local_amp.state["led_manual"] and not local_amp.state["oled_manual"]
     await call(None, "turn_off")
     assert local_amp.state["standby"]
+    assert hass.states.get(player_id).attributes["icon"] == "mdi:power-sleep"
     await call(None, "turn_on")
     assert not local_amp.state["standby"]
     moved = await flow.async_init(
@@ -267,3 +275,20 @@ async def test_protected_discovery_and_reauthentication(hass, local_amp):
         entry.data["password"] == "changed" and entry.state == ConfigEntryState.LOADED
     )
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("theme", ["", "dark_"])
+@pytest.mark.parametrize("scale", ["", "@2x"])
+@pytest.mark.parametrize("kind", ["icon", "logo"])
+def test_brand_images(theme, scale, kind):
+    directory = (
+        Path(__file__).resolve().parents[1] / "custom_components/musicpower/brand"
+    )
+    png = (directory / f"{theme}{kind}{scale}.png").read_bytes()
+    assert png[:8] == bytes.fromhex("89504E470D0A1A0A")
+    factor = 2 if scale else 1
+    width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    if kind == "icon":
+        assert width == height == 256 * factor
+    else:
+        assert width > height and height == 120 * factor

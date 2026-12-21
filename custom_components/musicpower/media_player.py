@@ -31,6 +31,17 @@ class MusicPowerPlayer(MusicPowerEntity, MediaPlayerEntity):
     )
 
     @property
+    def icon(self):
+        """Keep a recognizable speaker even in views without brand artwork."""
+        if self.state == MediaPlayerState.OFF:
+            return "mdi:power-sleep"
+        if self.is_volume_muted:
+            return "mdi:volume-off"
+        if self.state == MediaPlayerState.PLAYING:
+            return "mdi:speaker-play"
+        return "mdi:speaker"
+
+    @property
     def state(self):
         data = self.coordinator.data
         if data["standby"]:
