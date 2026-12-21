@@ -9,7 +9,7 @@
 
 ## 安装
 
-需要 MusicPower ESP32-S3 固件 **v0.1.63 或更新版本**。安装前请将音箱和 Home Assistant 连接到同一局域网。
+屏幕开关和 RGB 指示灯的定时控制需要 **MusicPower v0.1.65 或更新版本**。v0.1.63 和 v0.1.64 仍支持音频控制和状态查询，升级固件后灯光实体自动可用。安装前请将音箱和 Home Assistant 连接到同一局域网。
 
 1. 打开 [Marketplace 安装页](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ddgsdde&repository=ha-musicpower&category=integration)，按提示添加并安装。如果首次添加自定义仓库，按提示连接 GitHub。
 2. 也可在 **设置 → Marketplace → 通过链接添加** 中粘贴 `https://github.com/ddgsdde/ha-musicpower`，类型选“集成”。使用 HACS 的旧版本用户可以点 [添加到 HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=ddgsdde&repository=ha-musicpower&category=integration)。
@@ -23,13 +23,15 @@
 | 实体 | 使用方式 |
 | --- | --- |
 | 媒体播放器 | 滑动调音量、逐档增减、静音、待机或唤醒。可选择 Auto、AirPlay、USB DAC 或 R-Music。 |
-| OLED 屏幕 | 开关和调节亮度。关闭后，旋钮操作仍可短暂亮屏。 |
-| 状态指示灯 | 开关和调节亮度。颜色随功放状态变化，沿用 Web 配色。 |
+| OLED 屏幕 | 临时开关屏幕，亮度由功放网页管理。关闭后，操作旋钮仍可短暂亮屏。 |
+| 状态指示灯 | 临时开关、调亮度或选择 RGB 颜色。只调亮度时沿用当前颜色，原本为黑色时临时使用白色。 |
+| 屏幕和指示灯覆盖时长 | 在设备的配置区输入 1–3600 秒的整数，默认 60 秒。按功放分别保存在 HA，从下一次操作起生效。 |
 | 恢复屏幕和指示灯自动控制 | 一键恢复设备本身的定时、亮度和自动息屏策略。 |
 | 状态与诊断 | 当前输入、音量档位、保护上限、采样率、指示灯状态、夜间时段、自动待机及手动灯光控制状态。 |
 
 - 音量滑块对应 0 至 60 档。设备设定的保护上限始终有效。待机控制不会关闭网络，曲目播放和暂停由音源管理。
-- 灯光设置仅临时生效，恢复自动控制或重启设备后回到 Web 配置。夜间时段仍会熄灯息屏，故障告警和本地操作提示保留。亮度调节不会反复写入闪存。
+- 屏幕与指示灯独立计时。对同一盏灯重复操作会重新计时，调节亮度时保留临时颜色。功放本地计时，即便 HA 离线，到期也会自动恢复此刻的播放状态、亮度和夜间策略。点「恢复屏幕和指示灯自动控制」或重启功放可提前结束两项覆盖。临时操作不会写入功放闪存。
+- 夜间可以临时点亮。例如 23:10 打开屏幕，使用默认时长时，23:11 会再次息屏。故障和低压提示仍优先。夜间起止时间请在功放网页的「设备 → 状态灯与夜间显示」中设置。
 - 同一台设备的实体共享一次状态刷新，间隔约 5 秒。通过 Home Assistant 操作后会主动回读。
 
 ## 连接与隐私
@@ -40,6 +42,6 @@
 
 ## English
 
-Install from [Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ddgsdde&repository=ha-musicpower&category=integration), or add this repository as an **Integration** in Marketplace or HACS. Use firmware v0.1.63 or later. Confirm the discovered amplifier under **Settings → Devices & services**, or enter its LAN IPv4 address. Only devices with Web authentication enabled ask for a password. Controls include volume, mute, standby, source selection, OLED and indicator brightness. The firmware retains volume limits, quiet hours and safety warnings.
+Install from [Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ddgsdde&repository=ha-musicpower&category=integration), or add this repository as an **Integration** in Marketplace or HACS. Use firmware v0.1.65 or later for timed lighting. Confirm the discovered amplifier under **Settings → Devices & services**, or enter its LAN IPv4 address. Only devices with Web authentication enabled ask for a password. Controls include volume, mute, standby, source selection, an OLED on/off switch and an RGB indicator with brightness control. Each light has an independent device-side timeout (default 60 seconds, configurable from 1 to 3600 seconds per amplifier). Temporary commands can turn lights on at night. After expiry the current device policy resumes, even if HA disconnects. Safety warnings take priority.
 
 [MIT](LICENSE) · 本仓库仅包含 Home Assistant 集成，设备固件和硬件设计沿用各自许可。

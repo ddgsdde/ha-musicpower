@@ -98,6 +98,11 @@
       "manual_lights": {
         "name": "螢幕或指示燈手動控制"
       }
+    },
+    "number": {
+      "override_seconds": {
+        "name": "螢幕與指示燈覆蓋時間"
+      }
     }
   },
   "exceptions": {

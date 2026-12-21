@@ -159,6 +159,16 @@ class Client:
         ):
             if type(data.get(key)) is not bool:
                 raise WrongDevice
+        if "light_max_s" in data:
+            for key, low, high in (
+                ("light_max_s", 1, 86400),
+                ("led_color", 0, 0xFFFFFF),
+                ("led_rgb", 0, 0xFFFFFF),
+            ):
+                if key == "led_rgb" and key not in data:
+                    continue
+                if type(data.get(key)) is not int or not low <= data[key] <= high:
+                    raise WrongDevice
         if "awake" in data and type(data["awake"]) is not bool:
             raise WrongDevice
         self.expected = found
@@ -167,6 +177,14 @@ class Client:
     async def write(self, action: str, **args: Any) -> None:
         # Recheck before an actuation. Never retry an ambiguous POST.
         state = await self.read()
+        if action in ("oled", "led"):
+            # An old firmware would silently ignore the deadline and leave the
+            # light on indefinitely. Recheck support even after an OTA rollback.
+            seconds = args.get("duration_s")
+            if type(seconds) is not int or not 1 <= seconds <= state.get(
+                "light_max_s", 0
+            ):
+                raise Rejected
         if action == "volume":
             args["level"] = min(state["limit"], args["level"])
         await self._request(

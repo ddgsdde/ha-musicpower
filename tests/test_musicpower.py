@@ -10,9 +10,10 @@ from aiohttp.test_utils import TestServer
 from homeassistant import bootstrap, core, loader
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
-from custom_components.musicpower.api import Client, WrongDevice, local_host
+from custom_components.musicpower.api import Client, Rejected, WrongDevice, local_host
 
 HOST = "192.168.20.45"
 MAC = "02:00:00:00:00:01"
@@ -29,7 +30,10 @@ class Amp:
             "api": 1,
             "id": MAC,
             "name": "Desk",
-            "firmware": "0.1.63",
+            "firmware": "0.1.65",
+            "light_max_s": 3600,
+            "led_rgb": 0,
+            "led_color": 0,
             "mode": 0,
             "input": 0,
             "rate": 0,
@@ -83,6 +87,9 @@ class Amp:
             self.state["awake" if k == "oled" else "led_enabled"] = body["enabled"]
             if "brightness" in body:
                 self.state[k + "_brightness"] = body["brightness"]
+            if k == "led":
+                self.state["led_color"] = body.get("color", 0xFFFFFF)
+                self.state["led_rgb"] = 0x110000 if body["enabled"] else 0
         elif k == "lights_auto":
             self.state["led_manual"] = self.state["oled_manual"] = False
         else:
@@ -161,7 +168,7 @@ async def test_discovery_and_controls(hass, local_amp):
     assert "password" not in entry.data
     assert not any(local_amp.auth) and not local_amp.writes
     ents = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(ents) == 12 and len({e.device_id for e in ents}) == 1
+    assert len(ents) == 13 and len({e.device_id for e in ents}) == 1
     player_id = next(e.entity_id for e in ents if e.domain == "media_player")
     assert hass.states.get(player_id).attributes["icon"] == "mdi:speaker"
     local_amp.state["playing"] = True
@@ -190,6 +197,7 @@ async def test_discovery_and_controls(hass, local_amp):
     assert local_amp.state["mode"] == 2
     await call("led", "turn_on", brightness=128)
     assert local_amp.state["led_brightness"] == 50
+    assert local_amp.writes[-1]["duration_s"] == 60
     await call("oled", "turn_off")
     assert not local_amp.state["awake"]
     await call("lights_auto", "press")
@@ -292,3 +300,78 @@ def test_brand_images(theme, scale, kind):
         assert width == height == 256 * factor
     else:
         assert width > height and height == 132 * factor
+
+
+async def test_timed_lighting(hass, local_amp):
+    local_amp.state.update(night=True, awake=False)
+    result = await hass.config_entries.flow.async_init(
+        "musicpower", context={"source": "user"}, data={"host": HOST}
+    )
+    entry = result["result"]
+    await hass.async_block_till_done()
+    ids = {
+        entity.translation_key: entity.entity_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), entry.entry_id
+        )
+    }
+
+    async def call(key, service, **params):
+        eid = ids[key]
+        await hass.services.async_call(
+            eid.split(".")[0], service, {"entity_id": eid, **params}, blocking=True
+        )
+
+    def state(key):
+        return hass.states.get(ids[key])
+
+    assert state("led").state == "off"
+    assert state("oled").attributes["supported_color_modes"] == ["onoff"]
+    assert state("led").attributes["supported_color_modes"] == ["rgb"]
+    assert int(state("override_seconds").state) == 60
+    await call("oled", "turn_on")
+    assert local_amp.writes[-1] == {
+        "id": MAC,
+        "action": "oled",
+        "enabled": True,
+        "duration_s": 60,
+    }
+    assert state("oled").state == "on" and "brightness" not in state("oled").attributes
+    await call("override_seconds", "set_value", value=12)
+    assert len(local_amp.writes) == 1
+    assert int(state("override_seconds").state) == 12
+    await call("led", "turn_on", brightness=51, rgb_color=[255, 0, 16])
+    assert local_amp.writes[-1] == {
+        "id": MAC,
+        "action": "led",
+        "enabled": True,
+        "duration_s": 12,
+        "brightness": 20,
+        "color": 0xFF0010,
+    }
+    assert state("led").state == "on"
+    assert tuple(state("led").attributes["rgb_color"]) == (255, 0, 16)
+    assert state("led").attributes["brightness"] == 51
+    await call("led", "turn_off")
+    assert local_amp.writes[-1]["duration_s"] == 12
+    assert state("led").state == "off"
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert int(state("override_seconds").state) == 12
+    await call("oled", "turn_off")
+    assert local_amp.writes[-1]["duration_s"] == 12
+    local_amp.state.update(led_manual=False, oled_manual=False, awake=False)
+    await entry.runtime_data.async_refresh()
+    assert state("manual_lights").state == "off" and state("oled").state == "off"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_reject_unbounded_override_after_firmware_rollback(hass, local_amp):
+    client = Client(async_get_clientsession(hass), HOST)
+    for seconds in [0, 1.1, 3601, True]:
+        with pytest.raises(Rejected):
+            await client.write("led", enabled=True, duration_s=seconds)
+    local_amp.state.pop("light_max_s")
+    with pytest.raises(Rejected):
+        await client.write("oled", enabled=False, duration_s=60)
+    assert not local_amp.writes

@@ -22,6 +22,7 @@ from .const import DOMAIN
 PLATFORMS = [
     Platform.MEDIA_PLAYER,
     Platform.LIGHT,
+    Platform.NUMBER,
     Platform.BUTTON,
     Platform.SENSOR,
     Platform.BINARY_SENSOR,

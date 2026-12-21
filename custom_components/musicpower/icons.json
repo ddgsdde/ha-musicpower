@@ -37,6 +37,11 @@
       "led_mode": {
         "default": "mdi:led-outline"
       }
+    },
+    "number": {
+      "override_seconds": {
+        "default": "mdi:timer-outline"
+      }
     }
   }
 }

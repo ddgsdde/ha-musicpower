@@ -1,10 +1,14 @@
-"""Brightness controls for the OLED and the status indicator."""
+"""Timed OLED switch and RGB indicator, with expiry on the amplifier."""
 
-from typing import ClassVar
-
-from homeassistant.components.light import ATTR_BRIGHTNESS, ColorMode, LightEntity
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_RGB_COLOR,
+    ColorMode,
+    LightEntity,
+)
 
 from . import MusicPowerEntity
+from .const import DEFAULT_SECONDS, OVERRIDE_SECONDS
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -14,45 +18,70 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
 
 class MusicPowerLight(MusicPowerEntity, LightEntity):
-    _attr_supported_color_modes: ClassVar[set[ColorMode]] = {ColorMode.BRIGHTNESS}
-    _attr_color_mode = ColorMode.BRIGHTNESS
-
     def __init__(self, coordinator, key):
         super().__init__(coordinator, key)
         self.key = self._attr_translation_key = key
-        self.maximum = 255 if key == "oled" else 100
+        mode = ColorMode.RGB if key == "led" else ColorMode.ONOFF
+        self._attr_color_mode = mode
+        self._attr_supported_color_modes = {mode}
 
     @property
     def available(self):
-        return super().available and (
-            self.key == "led" or "awake" in self.coordinator.data
+        data = self.coordinator.data
+        return (
+            super().available
+            and "light_max_s" in data
+            and ("led_rgb" if self.key == "led" else "awake") in data
         )
 
     @property
     def is_on(self):
-        d = self.coordinator.data
-        return (
-            d.get("awake")
-            if self.key == "oled"
-            else d["led_enabled"] and not d["night"] and d["led_brightness"] > 0
-        )
+        data = self.coordinator.data
+        # The normal idle color can be black, and a timed override may be
+        # visible during quiet hours. Use the LED driver's actual output.
+        if self.key == "led":
+            return bool(data.get("led_rgb"))
+        return data.get("awake")
 
     @property
     def brightness(self):
-        return round(
-            self.coordinator.data[self.key + "_brightness"] * 255 / self.maximum
+        if self.key == "led":
+            return round(self.coordinator.data["led_brightness"] * 255 / 100)
+        return None
+
+    @property
+    def rgb_color(self):
+        if self.key != "led":
+            return None
+        # Never feed calibrated, brightness-scaled output back into the picker.
+        rgb = self.coordinator.data.get("led_color", 0)
+        return (rgb >> 16, (rgb >> 8) & 255, rgb & 255)
+
+    async def _set(self, enabled, **options):
+        duration = self.coordinator.config_entry.options.get(
+            OVERRIDE_SECONDS, DEFAULT_SECONDS
+        )
+        await self.coordinator.command(
+            self.key, enabled=enabled, duration_s=duration, **options
         )
 
     async def async_turn_on(self, **kwargs):
-        if kwargs.get(ATTR_BRIGHTNESS) == 0:
-            await self.async_turn_off()
-            return
         options = {}
-        if ATTR_BRIGHTNESS in kwargs:
-            options["brightness"] = max(
-                1, round(kwargs[ATTR_BRIGHTNESS] * self.maximum / 255)
-            )
-        await self.coordinator.command(self.key, enabled=True, **options)
+        if self.key == "led":
+            if ATTR_BRIGHTNESS in kwargs:
+                if not kwargs[ATTR_BRIGHTNESS]:
+                    await self.async_turn_off()
+                    return
+                options["brightness"] = max(
+                    1, round(kwargs[ATTR_BRIGHTNESS] * 100 / 255)
+                )
+            if ATTR_RGB_COLOR in kwargs:
+                red, green, blue = kwargs[ATTR_RGB_COLOR]
+                if not (red or green or blue):
+                    await self.async_turn_off()
+                    return
+                options["color"] = (red << 16) | (green << 8) | blue
+        await self._set(True, **options)
 
     async def async_turn_off(self, **kwargs):
-        await self.coordinator.command(self.key, enabled=False)
+        await self._set(False)

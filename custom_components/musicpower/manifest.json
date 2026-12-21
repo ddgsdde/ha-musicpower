@@ -10,6 +10,6 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/ddgsdde/ha-musicpower/issues",
   "requirements": [],
-  "version": "1.0.2",
+  "version": "1.1.0",
   "zeroconf": ["_musicpower._tcp.local."]
 }

@@ -98,6 +98,11 @@
       "manual_lights": {
         "name": "Lighting override"
       }
+    },
+    "number": {
+      "override_seconds": {
+        "name": "Screen and indicator override duration"
+      }
     }
   },
   "exceptions": {
