@@ -1,13 +1,15 @@
 {
   "domain": "musicpower",
   "name": "MusicPower",
+  "categories": ["media_entertainment.speakers_audio"],
   "codeowners": ["@ddgsdde"],
   "config_flow": true,
+  "connectivity": ["network"],
   "documentation": "https://github.com/ddgsdde/ha-musicpower",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/ddgsdde/ha-musicpower/issues",
   "requirements": [],
-  "version": "1.0.0",
+  "version": "1.0.1",
   "zeroconf": ["_musicpower._tcp.local."]
 }
